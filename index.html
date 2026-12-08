@@ -132,6 +132,8 @@ textarea{width:100%;min-height:110px;font:13px/1.4 ui-monospace,monospace;border
 <script>
 {
 const KEY='dartKrakow1';
+// Publiczne repozytorium z wynikami (tryb kibica). Zmień, jeśli Twoje repo ma inną nazwę:
+const PUBLIC_REPO='dart-krakow-wyniki', PUBLIC_BRANCH='main';
 const DEF={players:[
  {id:'a1',name:'Adam',g:'A',paid:false},{id:'a2',name:'Mariusz',g:'A',paid:false},{id:'a3',name:'Tomek',g:'A',paid:false},{id:'a4',name:'Michał',g:'A',paid:false},
  {id:'b1',name:'Mateusz',g:'B',paid:false},{id:'b2',name:'Wiktor',g:'B',paid:false},{id:'b3',name:'Grzesiek',g:'B',paid:false},{id:'b4',name:'Karol',g:'B',paid:false},{id:'b5',name:'Marcin',g:'B',paid:false}],
@@ -154,6 +156,14 @@ async function ghPut(retry){const body={message:'Wyniki '+new Date().toLocaleStr
  const r=await fetch(ghURL(),{method:'PUT',headers:ghH(),body:JSON.stringify(body)});
  if((r.status===409||r.status===422)&&!retry){await ghGet().catch(()=>{});return ghPut(true)}
  if(!r.ok)throw new Error(ghErr(r));ghSha=(await r.json()).content.sha}
+const pubOwner=(location.hostname.match(/^([^.]+)\.github\.io$/i)||[])[1];
+let lastPull=null;
+async function pubPull(){if(!pubOwner||gh||inClaude)return;
+ try{const r=await fetch(`https://raw.githubusercontent.com/${pubOwner}/${PUBLIC_REPO}/${PUBLIC_BRANCH}/wyniki.json?t=${Date.now()}`,{cache:'no-store'});
+  if(!r.ok)throw new Error(r.status);const c=await r.json();lastPull=new Date();
+  if(c&&c.players&&(c.ts||0)>(S.ts||0)){S=c;if(!S.game)S.game=501;local();setDirty(false);const ae=document.activeElement;if(!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))render()}
+  setSync('Tryb kibica · aktualizacja '+lastPull.toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'}))}
+ catch(e){setSync('Tryb kibica · brak połączenia')}}
 async function ghStart(){if(!gh)return;if(inClaude){setSync('GitHub działa tylko w wersji z GitHub Pages');return}setSync('Łączenie z GitHub…');
  try{const c=await ghGet();if(c&&(c.ts||0)>(S.ts||0)){S=c;local();setDirty(false);render();setSync('Zapisano na GitHub ✓')}else if(S.ts&&(!c||(S.ts||0)>(c.ts||0)))push();else setSync('Zapisano na GitHub ✓')}
  catch(e){const m=String(e.message||e);setSync((/fetch|network|load/i.test(m)?'Brak połączenia z GitHub':m)+' — zapis na iPadzie')}}
@@ -299,6 +309,8 @@ const tabs=['gracze','tabela','mecze','puchar','nagrody','ustawienia'];
 function render(){const v=tabs.includes(location.hash.slice(1))?location.hash.slice(1):'gracze';
  document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  document.getElementById('sub').textContent=['Edycja I',S.game+' double out',S.date,S.place].filter(Boolean).join(' · ');
+ if(admin&&pubOwner&&!gh&&!inClaude&&!document.getElementById('vwarn')){const w=document.createElement('div');w.id='vwarn';w.className='wrap';w.style.cssText='padding-top:12px;color:var(--red);font-weight:600';w.textContent='Ten telefon jest w trybie kibica: zmiany zostaną tylko tutaj. Do edycji połącz GitHub w Ustawieniach.';document.getElementById('view').before(w)}
+ if((!admin||gh)&&document.getElementById('vwarn'))document.getElementById('vwarn').remove();
  const ab=document.getElementById('admBtn');ab.textContent=admin?'Admin — wyloguj':'Zaloguj (admin)';ab.classList.toggle('on',admin);
  const y=scrollY;document.getElementById('view').innerHTML=V[v]();scrollTo(0,y)}
 const commit=()=>{save();render()};
@@ -353,7 +365,7 @@ document.getElementById('lf').addEventListener('submit',async e=>{e.preventDefau
 document.getElementById('admBtn').onclick=()=>{if(admin){admin=false;try{sessionStorage.removeItem(KEY+'adm')}catch(err){}render()}else openLogin()};
 render();
 setSync(dirty()?'Zapisane na iPadzie':'Łączenie…');
-(async()=>{const c=window.claude;if(!c||!c.use){if(gh)ghStart();else setSync('Zapisane na iPadzie');return}
+(async()=>{const c=window.claude;if(!c||!c.use){if(gh)ghStart();else if(pubOwner&&!inClaude){pubPull();setInterval(pubPull,60000);addEventListener('focus',pubPull)}else setSync('Zapisane na iPadzie');return}
  const d=await c.use('db');if(!d){setSync('Bez chmury — zapis na iPadzie');return}db=d;
  const t=setTimeout(()=>setSync('Brak połączenia z chmurą — zapis na iPadzie'),10000);
  db.doc('tour/state').onSnapshot(snap=>{clearTimeout(t);if(snap.metadata&&snap.metadata.fromCache)return;

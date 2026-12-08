@@ -154,15 +154,16 @@ async function ghPut(retry){const body={message:'Wyniki '+new Date().toLocaleStr
  const r=await fetch(ghURL(),{method:'PUT',headers:ghH(),body:JSON.stringify(body)});
  if((r.status===409||r.status===422)&&!retry){await ghGet().catch(()=>{});return ghPut(true)}
  if(!r.ok)throw new Error(ghErr(r));ghSha=(await r.json()).content.sha}
-async function ghStart(){if(!gh)return;setSync('Łączenie z GitHub…');
+async function ghStart(){if(!gh)return;if(inClaude){setSync('GitHub działa tylko w wersji z GitHub Pages');return}setSync('Łączenie z GitHub…');
  try{const c=await ghGet();if(c&&(c.ts||0)>(S.ts||0)){S=c;local();setDirty(false);render();setSync('Zapisano na GitHub ✓')}else if(S.ts&&(!c||(S.ts||0)>(c.ts||0)))push();else setSync('Zapisano na GitHub ✓')}
- catch(e){setSync(String(e.message||e)+' — zapis na iPadzie')}}
+ catch(e){const m=String(e.message||e);setSync((/fetch|network|load/i.test(m)?'Brak połączenia z GitHub':m)+' — zapis na iPadzie')}}
 const dirty=()=>{try{return localStorage.getItem(KEY+'dirty')==='1'}catch(e){return false}};
 const setDirty=v=>{try{localStorage.setItem(KEY+'dirty',v?'1':'0')}catch(e){}};
-const setSync=t=>{const e=document.getElementById('sync');if(e)e.textContent=t};
+const inClaude=/claude/i.test(location.hostname)||location.protocol==='blob:'||location.origin==='null';
+const setSync=t=>{const e=document.getElementById('sync');if(e)e.textContent=t;const g=document.getElementById('ghs');if(g){g.textContent=t;g.style.color=/✓/.test(t)?'var(--green)':/Łącz|Zapisyw/.test(t)?'':'var(--red)'}};
 function push(){clearTimeout(timer);timer=setTimeout(async()=>{if(!db&&!gh){setSync('Zapisane na iPadzie');return}
  try{setSync('Zapisywanie…');if(db){await db.doc('tour/state').set(JSON.parse(JSON.stringify(S)));setSync('Zapisano w chmurze ✓')}else{await ghPut();setSync('Zapisano na GitHub ✓')}setDirty(false)}
- catch(e){const m=String((e&&(e.code||e.message))||e);if(db&&/grant|writer|permission/i.test(m)){ro=true;setSync('Tylko podgląd')}else if(gh&&/token|repozytorium|GitHub/.test(m))setSync(m+' — zapis na iPadzie');else setSync('Brak sieci — zapisane na iPadzie')}},800)}
+ catch(e){const m=String((e&&(e.code||e.message))||e);if(db&&/grant|writer|permission/i.test(m)){ro=true;setSync('Tylko podgląd')}else if(gh&&/token|repozytorium|GitHub/.test(m))setSync(m+' — zapis na iPadzie');else if(gh&&/fetch|network|load/i.test(m))setSync('Brak połączenia z GitHub — zapis na iPadzie');else setSync('Brak sieci — zapisane na iPadzie')}},800)}
 const save=()=>{S.ts=Date.now();local();setDirty(true);push()};
 setInterval(()=>{if(dirty()&&(db||gh)&&!ro)push()},15000);addEventListener('online',()=>{if(dirty())push()});
 async function hash(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('dartKrakow:'+v));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -286,10 +287,11 @@ V.ustawienia=()=>{const D=admin?'':'disabled';const row=p=>`<div class="row"><in
  </div><div class="card form"><h3 style="font-size:24px">Kopia zapasowa</h3><p class="note" style="margin:0">Wyniki zapisują się na tym urządzeniu. Skopiuj kopię co jakiś czas (np. do notatek), żeby jej nie stracić.</p>
  <textarea id="bk" aria-label="Kopia zapasowa">${esc(JSON.stringify(S))}</textarea>
  <div class="acts"><button data-act="copy">Kopiuj</button>${admin?'<button data-act="imp">Wczytaj z pola</button><button data-act="reset" class="danger">Zacznij od nowa</button>':''}</div>
- ${admin&&!window.claude?`<h3 style="font-size:24px;margin-top:10px">Kopia na GitHub</h3>
+ ${admin&&inClaude?`<h3 style="font-size:24px;margin-top:10px">Kopia na GitHub</h3><p class="note" style="margin:0">Dostępna tylko w wersji z GitHub Pages. Tu wyniki i tak zapisują się w chmurze Claude.</p>`:''}
+ ${admin&&!inClaude?`<h3 style="font-size:24px;margin-top:10px">Kopia na GitHub</h3>
  <p class="note" style="margin:0">${gh?`Połączono z <b>${esc(gh.owner)}/${esc(gh.repo)}</b> · plik wyniki.json`:'Wyniki zapisują się do pliku wyniki.json w prywatnym repozytorium.'}</p>
  ${gh?'<div class="acts" style="margin:0"><button data-act="ghsync">Zapisz teraz</button><button data-act="ghoff" class="danger">Odłącz</button></div>':`<div class="set"><label><span>Login GitHub</span><input id="gho" autocapitalize="off"></label><label><span>Repozytorium (prywatne)</span><input id="ghr" autocapitalize="off" placeholder="dart-krakow-wyniki"></label></div>
- <label><span>Token (fine-grained, tylko to repo, Contents: Read and write)</span><input id="ght" type="password" autocomplete="off"></label><div class="acts" style="margin:0"><button data-act="ghon" class="pill">Połącz</button></div>`}`:''}
+ <label><span>Token (fine-grained, tylko to repo, Contents: Read and write)</span><input id="ght" type="password" autocomplete="off"></label><div class="acts" style="margin:0"><button data-act="ghon" class="pill">Połącz</button></div>`}<p id="ghs" style="margin:0;font-weight:600"></p>`:''}
  ${admin?`<h3 style="font-size:24px;margin-top:10px">Hasło admina</h3><div class="acts" style="margin:0"><input type="password" id="np" placeholder="Nowe hasło (min. 4 znaki)" style="flex:1" autocomplete="new-password"><button data-act="setpw">Zmień</button></div>`:''}
  <span id="msg" class="mute"></span></div></div>`};
 
@@ -313,7 +315,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  if(a==='nophoto'){delete P(b.dataset.id).photo;commit();return}
  if(a==='ghon'){const o=document.getElementById('gho').value.trim(),r=document.getElementById('ghr').value.trim(),t=document.getElementById('ght').value.trim();
   if(!o||!r||!t){document.getElementById('msg').textContent='Uzupełnij login, repozytorium i token.';return}
-  gh={owner:o,repo:r,token:t};ghSha=null;try{localStorage.setItem(KEY+'gh',JSON.stringify(gh))}catch(e){}render();ghStart();return}
+  gh={owner:o.replace(/^@/,''),repo:r.replace(/^.*\//,''),token:t};ghSha=null;try{localStorage.setItem(KEY+'gh',JSON.stringify(gh))}catch(e){}render();ghStart();return}
  if(a==='ghoff'){gh=null;ghSha=null;try{localStorage.removeItem(KEY+'gh')}catch(e){}setSync('Zapisane na iPadzie');render();return}
  if(a==='ghsync'){setDirty(true);push();return}
  if(a==='setpw'){const v=document.getElementById('np').value;if(v.length<4){document.getElementById('msg').textContent='Hasło musi mieć min. 4 znaki.';return}hash(v).then(h=>{S.pinHash=h;commit();document.getElementById('msg').textContent='Hasło zmienione.'});return}
